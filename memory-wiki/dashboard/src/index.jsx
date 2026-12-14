@@ -38,6 +38,8 @@ const ZH = {
     "按确定性规则浏览此 Hermes 配置档案本地会话数据库中的主题与每日记录；非 AI 生成，也不是 Hindsight 数据。",
   "The notes the agent carries into every session (MEMORY.md / USER.md). Edit via the memory tool.":
     "助手在每次会话中携带的笔记（MEMORY.md / USER.md）。请通过记忆工具修改。",
+  "Read-only entries from the active memory provider. Edit via the agent's memory tools.":
+    "当前记忆提供程序的只读条目。请通过智能体的记忆工具修改。",
   "Search subjects…": "搜索主题…", "Search subjects": "搜索主题", "Searching…": "正在搜索…",
   "No subjects match your search.": "没有匹配的主题。", "No subjects yet — run a few sessions first.": "暂无主题——先进行几次会话。",
   "No daily logs yet.": "暂无每日记录。", "No sessions found.": "未找到会话。",
@@ -225,13 +227,34 @@ function DayCard({ day, go }) {
 function NotesList({ entries }) {
   return <ul className="space-y-1.5">{entries.map((entry, i) => <li key={i} className="whitespace-pre-wrap rounded-md border border-border bg-muted/30 p-2 text-xs">{entry}</li>)}</ul>;
 }
+function noteSections(notes) {
+  if (!notes) return [];
+  if (Array.isArray(notes.sections)) {
+    return notes.sections.filter(sec => sec && Array.isArray(sec.entries) && sec.entries.length > 0);
+  }
+  const sections = [];
+  if (Array.isArray(notes.memory) && notes.memory.length > 0) {
+    sections.push({ id: "memory", label: "Agent notes", source: "builtin", entries: notes.memory, count: notes.memory_count ?? notes.memory.length });
+  }
+  if (Array.isArray(notes.user) && notes.user.length > 0) {
+    sections.push({ id: "user", label: "User profile", source: "builtin", entries: notes.user, count: notes.user_count ?? notes.user.length });
+  }
+  return sections;
+}
 function PersistentMemoryCard({ notes }) {
   const { t, number } = useI18n();
-  if (!notes || (notes.memory_count === 0 && notes.user_count === 0)) return null;
+  const sections = noteSections(notes);
+  if (sections.length === 0) return null;
+  const helpText = notes?.provider
+    ? t("Read-only entries from the active memory provider. Edit via the agent's memory tools.")
+    : t("The notes the agent carries into every session (MEMORY.md / USER.md). Edit via the memory tool.");
   return <Card><CardHeader><CardTitle className="text-base">{t("Persistent Memory")}</CardTitle></CardHeader>
-    <CardContent className="space-y-4"><p className="text-xs text-muted-foreground">{t("The notes the agent carries into every session (MEMORY.md / USER.md). Edit via the memory tool.")}</p>
-      {notes.memory.length > 0 && <div className="space-y-2"><div className="text-sm font-medium">{t("Agent notes")} ({number(notes.memory_count)})</div><NotesList entries={notes.memory} /></div>}
-      {notes.user.length > 0 && <div className="space-y-2"><div className="text-sm font-medium">{t("User profile")} ({number(notes.user_count)})</div><NotesList entries={notes.user} /></div>}
+    <CardContent className="space-y-4"><p className="text-xs text-muted-foreground">{helpText}</p>
+      {sections.map(sec => <div key={sec.id || sec.label} className="space-y-2">
+        <div className="text-sm font-medium">{t(sec.label)} ({number(sec.count ?? sec.entries.length)})</div>
+        {sec.description && <p className="text-xs text-muted-foreground">{sec.description}</p>}
+        <NotesList entries={sec.entries} />
+      </div>)}
     </CardContent></Card>;
 }
 function OverviewView({ go, search, setSearch }) {

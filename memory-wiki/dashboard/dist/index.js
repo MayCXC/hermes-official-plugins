@@ -53,6 +53,7 @@
     "User profile": "\u7528\u6237\u8D44\u6599",
     "Browse deterministic subjects and daily logs from this Hermes profile's local session database. Not AI-generated and not Hindsight data.": "\u6309\u786E\u5B9A\u6027\u89C4\u5219\u6D4F\u89C8\u6B64 Hermes \u914D\u7F6E\u6863\u6848\u672C\u5730\u4F1A\u8BDD\u6570\u636E\u5E93\u4E2D\u7684\u4E3B\u9898\u4E0E\u6BCF\u65E5\u8BB0\u5F55\uFF1B\u975E AI \u751F\u6210\uFF0C\u4E5F\u4E0D\u662F Hindsight \u6570\u636E\u3002",
     "The notes the agent carries into every session (MEMORY.md / USER.md). Edit via the memory tool.": "\u52A9\u624B\u5728\u6BCF\u6B21\u4F1A\u8BDD\u4E2D\u643A\u5E26\u7684\u7B14\u8BB0\uFF08MEMORY.md / USER.md\uFF09\u3002\u8BF7\u901A\u8FC7\u8BB0\u5FC6\u5DE5\u5177\u4FEE\u6539\u3002",
+    "Read-only entries from the active memory provider. Edit via the agent's memory tools.": "\u5F53\u524D\u8BB0\u5FC6\u63D0\u4F9B\u7A0B\u5E8F\u7684\u53EA\u8BFB\u6761\u76EE\u3002\u8BF7\u901A\u8FC7\u667A\u80FD\u4F53\u7684\u8BB0\u5FC6\u5DE5\u5177\u4FEE\u6539\u3002",
     "Search subjects\u2026": "\u641C\u7D22\u4E3B\u9898\u2026",
     "Search subjects": "\u641C\u7D22\u4E3B\u9898",
     "Searching\u2026": "\u6B63\u5728\u641C\u7D22\u2026",
@@ -268,10 +269,26 @@
   function NotesList({ entries }) {
     return /* @__PURE__ */ React.createElement("ul", { className: "space-y-1.5" }, entries.map((entry, i) => /* @__PURE__ */ React.createElement("li", { key: i, className: "whitespace-pre-wrap rounded-md border border-border bg-muted/30 p-2 text-xs" }, entry)));
   }
+  function noteSections(notes) {
+    if (!notes) return [];
+    if (Array.isArray(notes.sections)) {
+      return notes.sections.filter((sec) => sec && Array.isArray(sec.entries) && sec.entries.length > 0);
+    }
+    const sections = [];
+    if (Array.isArray(notes.memory) && notes.memory.length > 0) {
+      sections.push({ id: "memory", label: "Agent notes", source: "builtin", entries: notes.memory, count: notes.memory_count ?? notes.memory.length });
+    }
+    if (Array.isArray(notes.user) && notes.user.length > 0) {
+      sections.push({ id: "user", label: "User profile", source: "builtin", entries: notes.user, count: notes.user_count ?? notes.user.length });
+    }
+    return sections;
+  }
   function PersistentMemoryCard({ notes }) {
     const { t, number } = useI18n();
-    if (!notes || notes.memory_count === 0 && notes.user_count === 0) return null;
-    return /* @__PURE__ */ React.createElement(Card, null, /* @__PURE__ */ React.createElement(CardHeader, null, /* @__PURE__ */ React.createElement(CardTitle, { className: "text-base" }, t("Persistent Memory"))), /* @__PURE__ */ React.createElement(CardContent, { className: "space-y-4" }, /* @__PURE__ */ React.createElement("p", { className: "text-xs text-muted-foreground" }, t("The notes the agent carries into every session (MEMORY.md / USER.md). Edit via the memory tool.")), notes.memory.length > 0 && /* @__PURE__ */ React.createElement("div", { className: "space-y-2" }, /* @__PURE__ */ React.createElement("div", { className: "text-sm font-medium" }, t("Agent notes"), " (", number(notes.memory_count), ")"), /* @__PURE__ */ React.createElement(NotesList, { entries: notes.memory })), notes.user.length > 0 && /* @__PURE__ */ React.createElement("div", { className: "space-y-2" }, /* @__PURE__ */ React.createElement("div", { className: "text-sm font-medium" }, t("User profile"), " (", number(notes.user_count), ")"), /* @__PURE__ */ React.createElement(NotesList, { entries: notes.user }))));
+    const sections = noteSections(notes);
+    if (sections.length === 0) return null;
+    const helpText = notes?.provider ? t("Read-only entries from the active memory provider. Edit via the agent's memory tools.") : t("The notes the agent carries into every session (MEMORY.md / USER.md). Edit via the memory tool.");
+    return /* @__PURE__ */ React.createElement(Card, null, /* @__PURE__ */ React.createElement(CardHeader, null, /* @__PURE__ */ React.createElement(CardTitle, { className: "text-base" }, t("Persistent Memory"))), /* @__PURE__ */ React.createElement(CardContent, { className: "space-y-4" }, /* @__PURE__ */ React.createElement("p", { className: "text-xs text-muted-foreground" }, helpText), sections.map((sec) => /* @__PURE__ */ React.createElement("div", { key: sec.id || sec.label, className: "space-y-2" }, /* @__PURE__ */ React.createElement("div", { className: "text-sm font-medium" }, t(sec.label), " (", number(sec.count ?? sec.entries.length), ")"), sec.description && /* @__PURE__ */ React.createElement("p", { className: "text-xs text-muted-foreground" }, sec.description), /* @__PURE__ */ React.createElement(NotesList, { entries: sec.entries })))));
   }
   function OverviewView({ go, search, setSearch }) {
     const { t } = useI18n();

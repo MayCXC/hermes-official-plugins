@@ -305,3 +305,42 @@ test('locale switching keeps pending detail requests and translates asynchronous
     assert.equal(notice.message, '无法打开会话。');
   } finally { host.openSession = oldOpen; host.notify = oldNotify; await page.close(); }
 });
+
+test('external memory provider sections and empty provider state render cleanly on Desktop', async () => {
+  const populated = await mount(path => Promise.resolve(path === '/overview' ? {
+    recent_sessions: [],
+    notes: {
+      provider: 'optmem-hermes',
+      memory: [],
+      user: [],
+      memory_count: 0,
+      user_count: 0,
+      sections: [{
+        id: 'optmem-context',
+        label: 'OptMem context',
+        source: 'optmem-hermes',
+        description: 'Decay-compressed wake digest (1 total record).',
+        entries: ['#0 2026-12-14 Provider fact'],
+        count: 1,
+      }],
+    },
+  } : response(path)));
+  try {
+    await click('Persistent Memory');
+    assert.match(text(), /active memory provider/);
+    assert.match(text(), /OptMem context/);
+    assert.match(text(), /Decay-compressed wake digest/);
+    assert.match(text(), /#0 2026-12-14 Provider fact/);
+    assert.doesNotMatch(text(), /No agent notes entries/);
+  } finally { await populated.close(); }
+
+  const emptyProv = await mount(path => Promise.resolve(path === '/overview' ? {
+    recent_sessions: [],
+    notes: { provider: 'optmem-hermes', memory: [], user: [], memory_count: 0, user_count: 0, sections: [] },
+  } : response(path)));
+  try {
+    await click('Persistent Memory');
+    assert.match(text(), /No persistent memory entries/);
+    assert.doesNotMatch(text(), /No agent notes entries/);
+  } finally { await emptyProv.close(); }
+});

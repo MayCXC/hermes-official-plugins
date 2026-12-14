@@ -23,7 +23,9 @@ const locales = {
     noDays: 'No daily logs yet.', noSessions: 'No sessions yet.', noSnippets: 'No snippets.', noActivity: 'No activity items.',
     snippets: 'Session snippets', activity: 'Activity from session history', related: 'Related sessions',
     notesHelp: 'Read-only entries from MEMORY.md / USER.md. Edit through the agent’s memory tool.',
+    notesProviderHelp: 'Read-only entries from the active memory provider. Edit through the agent’s memory tools.',
     agentNotes: 'Agent notes', userProfile: 'User profile', noAgentNotes: 'No agent notes entries.', noUserProfile: 'No user profile entries.',
+    noProviderNotes: 'No persistent memory entries.',
     counts: (sessions, messages) => `${sessions} sessions · ${messages} messages`,
     sessionCount: count => `${count} sessions`,
     time: value => value ? new Date(value * 1000).toLocaleString('en') : 'Unknown time',
@@ -46,7 +48,9 @@ const locales = {
     noDays: '暂无每日记录。', noSessions: '暂无会话。', noSnippets: '暂无片段。', noActivity: '暂无活动条目。',
     snippets: '会话片段', activity: '会话历史中的活动', related: '相关会话',
     notesHelp: '这里只读展示 MEMORY.md / USER.md 中的条目，请通过智能体的记忆工具修改。',
+    notesProviderHelp: '这里只读展示当前记忆提供程序中的条目，请通过智能体的记忆工具修改。',
     agentNotes: '智能体笔记', userProfile: '用户资料', noAgentNotes: '暂无智能体笔记。', noUserProfile: '暂无用户资料。',
+    noProviderNotes: '暂无固定记忆条目。',
     counts: (sessions, messages) => `${sessions} 个会话 · ${messages} 条消息`,
     sessionCount: count => `${count} 个会话`,
     time: value => value ? new Date(value * 1000).toLocaleString('zh-CN') : '时间未知',
@@ -154,11 +158,29 @@ function Page({ useRead, current, translateNow }) {
   else if (tab === 'days') body = jsx(Entries, { items: query.data.daily_logs, empty: t('noDays'),
     render: d => action(`${d.date} · ${t('sessionCount', d.session_count)}`, () => setDetail({ kind: 'days', id: d.date })) });
   else if (tab === 'sessions') body = jsx(Sessions, { sessions: query.data.recent_sessions, current, translateNow });
-  else body = jsxs('div', { className: 'space-y-5', children: [
-    jsx('p', { children: t('notesHelp') }),
-    ...[['agentNotes', 'noAgentNotes', 'memory'], ['userProfile', 'noUserProfile', 'user']].map(([title, empty, key]) =>
-      jsx(Section, { title: t(title), children: jsx(Entries, { items: query.data.notes?.[key], empty: t(empty), render: entry => entry }) }, key)),
-  ] });
+  else {
+    const notes = query.data.notes;
+    const provider = typeof notes?.provider === 'string' && notes.provider.trim();
+    const sections = Array.isArray(notes?.sections) ? notes.sections.filter(s => s?.entries?.length) : [];
+    const sectionTitle = sec => sec.source === 'builtin' && sec.id === 'memory'
+      ? t('agentNotes') : sec.source === 'builtin' && sec.id === 'user'
+        ? t('userProfile') : sec.label;
+    body = jsxs('div', { className: 'space-y-5', children: [
+      jsx('p', { children: t(provider ? 'notesProviderHelp' : 'notesHelp') }),
+      ...(sections.length
+        ? sections.map(sec => jsx(Section, {
+            title: sectionTitle(sec),
+            children: jsxs('div', { className: 'space-y-2', children: [
+              sec.description && jsx('p', { className: 'text-(--ui-text-secondary)', children: sec.description }),
+              jsx(Entries, { items: sec.entries, empty: t('noProviderNotes'), render: entry => entry }),
+            ] }),
+          }, sec.id || sec.label))
+        : provider
+          ? [jsx(EmptyState, { title: t('noProviderNotes') }, 'empty-provider')]
+          : [['agentNotes', 'noAgentNotes', 'memory'], ['userProfile', 'noUserProfile', 'user']].map(([title, empty, key]) =>
+              jsx(Section, { title: t(title), children: jsx(Entries, { items: notes?.[key], empty: t(empty), render: entry => entry }) }, key))),
+    ] });
+  }
   return jsxs('main', { className: 'h-full overflow-auto p-5 space-y-5 text-sm text-(--ui-text-primary)', children: [
     jsx('h1', { className: 'text-xl font-semibold', children: t('title') }),
     jsx('p', { className: 'text-(--ui-text-secondary)', children: t('description') }),

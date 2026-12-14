@@ -92,7 +92,10 @@ def test_fresh_profile_without_state_db_returns_empty_overview(hermes_home, plug
     assert resp.status_code == 200
     assert resp.json() == {
         "subjects": [], "daily_logs": [], "recent_sessions": [],
-        "notes": {"memory": [], "user": [], "memory_count": 0, "user_count": 0},
+        "notes": {
+            "provider": "", "memory": [], "user": [],
+            "memory_count": 0, "user_count": 0, "sections": [],
+        },
     }
     assert not (hermes_home / "state.db").exists(), "a read-only plugin must not create state.db"
 

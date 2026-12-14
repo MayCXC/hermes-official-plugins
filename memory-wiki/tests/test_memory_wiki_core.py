@@ -332,10 +332,13 @@ def test_build_memory_notes_reads_profile_memory_files(memory_wiki_core, hermes_
     (memories / "USER.md").write_text("Name: Teknium\n", encoding="utf-8")
     notes = build_memory_notes()
 
+    assert notes["provider"] == ""
     assert notes["memory_count"] == 2
     assert notes["memory"][0] == "Prefers rebase merges"
     assert notes["user_count"] == 1
     assert notes["user"] == ["Name: Teknium"]
+    assert [sec["id"] for sec in notes["sections"]] == ["memory", "user"]
+    assert notes["sections"][0]["entries"] == ["Prefers rebase merges", "CI watcher is canonical"]
 
 
 def test_build_memory_notes_missing_files_yield_empty_lists(memory_wiki_core, hermes_home):
@@ -343,7 +346,96 @@ def test_build_memory_notes_missing_files_yield_empty_lists(memory_wiki_core, he
 
     notes = build_memory_notes()
 
-    assert notes == {"memory": [], "user": [], "memory_count": 0, "user_count": 0}
+    assert notes == {
+        "provider": "",
+        "memory": [],
+        "user": [],
+        "memory_count": 0,
+        "user_count": 0,
+        "sections": [],
+    }
+
+
+def test_build_memory_notes_delegates_to_core_provider_seam(memory_wiki_core, monkeypatch):
+    import agent.memory_provider as mp
+
+    expected = {
+        "provider": "optmem-hermes",
+        "memory": [],
+        "user": [],
+        "memory_count": 0,
+        "user_count": 0,
+        "sections": [{
+            "id": "optmem-context",
+            "label": "OptMem context",
+            "source": "optmem-hermes",
+            "entries": ["#0 2026-12-14 Mocked provider note"],
+            "count": 1,
+        }],
+    }
+    monkeypatch.setattr(mp, "read_profile_memory_notes", lambda: expected, raising=False)
+
+    assert memory_wiki_core.build_memory_notes() == expected
+
+
+def test_build_memory_notes_surfaces_external_provider_sections(memory_wiki_core, hermes_home):
+    import agent.memory_provider as mp
+
+    if not hasattr(mp, "read_profile_memory_notes"):
+        pytest.skip("requires hermes-agent with agent.memory_provider.read_profile_memory_notes")
+    build_memory_notes = memory_wiki_core.build_memory_notes
+
+    # External-only profile: built-in memory disabled even though stale files exist on disk.
+    memories = hermes_home / "memories"
+    memories.mkdir()
+    (memories / "MEMORY.md").write_text("Stale builtin note\n", encoding="utf-8")
+    (hermes_home / "config.yaml").write_text(
+        "memory:\n  provider: extnotes\n  memory_enabled: false\n  user_profile_enabled: false\n",
+        encoding="utf-8",
+    )
+    plugin_dir = hermes_home / "plugins" / "extnotes"
+    plugin_dir.mkdir(parents=True)
+    (plugin_dir / "__init__.py").write_text(
+        """
+from agent.memory_provider import MemoryProvider
+
+class ExtNotes(MemoryProvider):
+    @property
+    def name(self):
+        return "extnotes"
+    def is_available(self):
+        return True
+    def initialize(self, session_id, **kwargs):
+        pass
+    def get_tool_schemas(self):
+        return []
+    def read_memory_notes(self, hermes_home):
+        return [{
+            "id": "ext-digest",
+            "label": "External Digest",
+            "description": "Read-only provider entries.",
+            "entries": ["#0 2026-12-14 Durable fact from provider"],
+        }]
+
+def register(ctx):
+    ctx.register_memory_provider(ExtNotes())
+""",
+        encoding="utf-8",
+    )
+
+    notes = build_memory_notes()
+
+    assert notes["provider"] == "extnotes"
+    assert notes["memory"] == []
+    assert notes["user"] == []
+    assert notes["sections"] == [{
+        "id": "ext-digest",
+        "label": "External Digest",
+        "source": "extnotes",
+        "description": "Read-only provider entries.",
+        "entries": ["#0 2026-12-14 Durable fact from provider"],
+        "count": 1,
+    }]
 
 
 def _dated_session(db, db_path, session_id, messages, *, hidden=False):

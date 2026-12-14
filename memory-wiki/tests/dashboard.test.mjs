@@ -186,3 +186,35 @@ test('separate profile mounts fetch their own data and never persist records', a
     assert.deepEqual(p.calls, ['/api/plugins/memory-wiki/overview']);
   });
 });
+
+test('external memory provider sections render without built-in MEMORY.md or USER.md', () => {
+  const data = {
+    ...fixture('provider-notes'),
+    notes: {
+      provider: 'optmem-hermes',
+      memory: [],
+      user: [],
+      memory_count: 0,
+      user_count: 0,
+      sections: [{
+        id: 'optmem-context',
+        label: 'OptMem context',
+        source: 'optmem-hermes',
+        description: 'Decay-compressed wake digest (2 total records).',
+        entries: ['#0 2026-12-14 OptMem durable entry'],
+        count: 1,
+      }],
+    },
+  };
+  return withPage({ saved: 'en', data }, async p => {
+    assert.ok(p.text().includes('Persistent Memory'));
+    assert.ok(p.text().includes('active memory provider'));
+    assert.ok(p.text().includes('OptMem context (1)'));
+    assert.ok(p.text().includes('Decay-compressed wake digest (2 total records).'));
+    assert.ok(p.text().includes('#0 2026-12-14 OptMem durable entry'));
+    await p.locale('zh-CN');
+    assert.ok(p.text().includes('当前记忆提供程序的只读条目'));
+    assert.ok(p.text().includes('OptMem context (1)'));
+    assert.ok(p.text().includes('#0 2026-12-14 OptMem durable entry'));
+  });
+});

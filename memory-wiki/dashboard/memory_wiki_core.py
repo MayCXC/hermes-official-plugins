@@ -469,13 +469,22 @@ def get_daily_log(db, date: str, *, cache=None) -> dict | None:
 
 
 def build_memory_notes(memory_dir: Path | None = None) -> dict:
-    """Return the curated persistent memory entries (MEMORY.md / USER.md), read-only.
+    """Return read-only persistent memory entries across enabled built-in stores and any active
+    external memory provider.
 
-    Every derived wiki view should link back to the memory the agent actually carries so the
-    user can audit and prune it. Files are parsed with the same public entry delimiter the
-    ``memory`` tool writes (``tools.memory_tool.ENTRY_DELIMITER``), so the wiki never disagrees
-    with the system prompt about what an "entry" is. Edits stay with the ``memory`` tool.
+    Delegates to ``agent.memory_provider.read_profile_memory_notes()`` when no explicit
+    ``memory_dir`` override is supplied (falling back to reading ``MEMORY.md`` / ``USER.md``
+    directly on older Hermes versions that predate that helper). Edits stay with the agent's
+    memory tools.
     """
+
+    if memory_dir is None:
+        try:
+            from agent.memory_provider import read_profile_memory_notes
+        except ImportError:
+            read_profile_memory_notes = None
+        if read_profile_memory_notes is not None:
+            return read_profile_memory_notes()
 
     from tools.memory_tool import ENTRY_DELIMITER, get_memory_dir
 
@@ -483,11 +492,30 @@ def build_memory_notes(memory_dir: Path | None = None) -> dict:
     notes: dict[str, list[str]] = {}
     for target, filename in (("memory", "MEMORY.md"), ("user", "USER.md")):
         notes[target] = _read_memory_entries(root / filename, ENTRY_DELIMITER)
+    sections = []
+    if notes["memory"]:
+        sections.append({
+            "id": "memory",
+            "label": "Agent notes",
+            "source": "builtin",
+            "entries": notes["memory"],
+            "count": len(notes["memory"]),
+        })
+    if notes["user"]:
+        sections.append({
+            "id": "user",
+            "label": "User profile",
+            "source": "builtin",
+            "entries": notes["user"],
+            "count": len(notes["user"]),
+        })
     return {
+        "provider": "",
         "memory": notes["memory"],
         "user": notes["user"],
         "memory_count": len(notes["memory"]),
         "user_count": len(notes["user"]),
+        "sections": sections,
     }
 
 
